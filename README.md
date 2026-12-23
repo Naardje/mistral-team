@@ -8,7 +8,7 @@
 4. De reviewer en de tester beoordelen die tegelijk. Keurt één van beide af, dan gaat het terug naar de implementer, tot drie rondes.
 5. De assistant vat samen. Met "Overnemen in project" zet je de patch in je werkmap.
 
-Claude kan het team ook zelf inschakelen, met de tool `delegate`, voor programmeertaken van enige omvang. De uitkomst komt dan vanzelf in het gesprek terug; Claude controleert de patch en neemt hem over.
+Claude verdeelt programmeerwerk zelf: elke taak wordt gesplitst in twee ongeveer gelijke delen, één voor Claude en één voor het team (met de tool `delegate`), die tegelijk lopen. Het streven is 50/50, met een marge tot 70/30 naar beide kanten. Dit is een instructie aan Claude en geen harde meting. Claude controleert de patch van het team, neemt hem over en meldt de verdeling.
 
 De tester mag zonder te vragen shell-commando's uitvoeren met de rechten van je gebruiker. De worktree is geen sandbox.
 
