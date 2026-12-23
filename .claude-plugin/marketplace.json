@@ -1,0 +1,5 @@
+{
+  "name": "mistral-team",
+  "owner": { "name": "Naardje" },
+  "plugins": [{ "name": "mistral-team", "source": "./" }]
+}

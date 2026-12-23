@@ -1,0 +1,6 @@
+{
+  "name": "mistral-team",
+  "version": "0.2.0",
+  "description": "Runs a task through a team of headless Mistral Vibe agents and shows them in a pane",
+  "types": "./types/index.d.ts"
+}
