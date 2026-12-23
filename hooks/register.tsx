@@ -235,7 +235,7 @@ const work = async ($: Engine, job: Run, vibe: string) => {
   await patch($, { phase: isAccepted ? 'ready' : 'rejected', summary })
 }
 
-const start = async ($: Engine, task: string, isForClaude = false): Promise<string> => {
+const start = async ($: Engine, task: string, isForClaude = false, folder?: string): Promise<string> => {
   if (activeId !== null) return 'Er loopt al een opdracht. Stop die eerst met /mistral stop.'
   const id = (await $.clock.now()).toString(36)
   activeId = id
@@ -246,10 +246,10 @@ const start = async ($: Engine, task: string, isForClaude = false): Promise<stri
       activeId = null
       return 'De Mistral-CLI is niet gevonden. Installeer hem met: uv tool install mistral-vibe'
     }
-    const root = await git($, await $.session.root(), 'rev-parse', '--show-toplevel')
+    const root = await git($, folder ?? (await $.session.root()), 'rev-parse', '--show-toplevel')
     const isDirty = (await git($, root, 'status', '--porcelain')) !== ''
-    const folder = `${(await $.process.hookEnv())['CLAUDE_PLUGIN_DATA']}/runs`
-    const worktree = `${folder}/${id}`
+    const runs = `${(await $.process.hookEnv())['CLAUDE_PLUGIN_DATA']}/runs`
+    const worktree = `${runs}/${id}`
     await git($, root, 'worktree', 'add', '--detach', worktree, 'HEAD')
 
     const job: Run = {
@@ -261,7 +261,7 @@ const start = async ($: Engine, task: string, isForClaude = false): Promise<stri
       summary: '',
       worktree,
       root,
-      folder,
+      folder: runs,
     }
     await update($, run, () => job)
 
@@ -285,7 +285,7 @@ const start = async ($: Engine, task: string, isForClaude = false): Promise<stri
       })
       .catch(error => $.ui.log(`mistral-team: ${String(error)}`, { to: 'debug' }))
 
-    return `Mistral team gestart in een aparte git-worktree.${
+    return `Mistral team gestart in een aparte git-worktree van ${root}.${
       isDirty ? ' Let op: je niet-gecommitte wijzigingen ziet het team niet.' : ''
     }`
   } catch (error) {
@@ -325,6 +325,11 @@ export const register: Register = on => {
             description:
               'The whole task: what to change, where, how it is checked. The team sees nothing of this conversation.',
           },
+          folder: {
+            type: 'string',
+            description:
+              "Absolute path of the git repository to work in. Left out, the session's own project.",
+          },
         },
         required: ['task'],
       },
@@ -357,7 +362,9 @@ export const register: Register = on => {
   on('tool.run', { tool: TOOL }, async ($, e) => {
     const task = String((e as { task?: unknown }).task ?? '').trim()
     if (task === '') return { deny: 'task is empty' }
-    const text = await start($, task, true)
+    const folder = String((e as { folder?: unknown }).folder ?? '').trim()
+    if (folder !== '' && !folder.startsWith('/')) return { deny: 'folder must be an absolute path' }
+    const text = await start($, task, true, folder === '' ? undefined : folder)
 
     return { result: text, content: [{ type: 'text', text }] }
   })

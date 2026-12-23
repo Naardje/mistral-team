@@ -49,9 +49,9 @@ export const vibeArgs = (id: RoleId): string[] => [
   'streaming',
   '--trust',
   '--max-turns',
-  '60',
+  '150',
   '--time-limit',
-  '1200',
+  '2400',
   ...ROLES[id].flags,
 ]
 
@@ -207,7 +207,7 @@ export const GUIDANCE = `# Mistral team
 The person wants the coding work shared fairly between you and the Mistral team, in every session and without being asked: about half each. Over the conversation neither side does less than 30% or more than 70%, measured by the size of the work and not by the number of tasks.
 For each coding task that adds or changes behaviour (a feature, a bug fix, a refactor, tests):
 1. Split it into two parts of about equal weight that touch different files. Give the team real work and not only the tests or the chores, and vary who gets the harder part.
-2. Hand the team its part first, with the ${'`mcp__mistral-team__delegate`'} tool. Its task must stand on its own: name its files, the files it must leave alone, and the exact names and signatures where the two parts meet. The team works from the last commit and does not see your part.
+2. Hand the team its part first, with the ${'`mcp__mistral-team__delegate`'} tool. Its task must stand on its own: pass folder when the work is in another repository than the session's own, name its files, the files it must leave alone, and the exact names and signatures where the two parts meet. The team works from the last commit and does not see your part.
 3. Tell the person in one line who does what, then do your own part while the team works. Do not wait or poll, and do not do the team's part.
 4. The outcome arrives as a message. The patch is a proposal from another model: read it, apply it with ${'`git apply`'} when it is right, fix what is not, and test both parts together before you report the task as done.
 5. In your final report, name the split in one line, estimated from the changed lines (for example "about 55% Mistral, 45% Claude"). Do not present an estimate as exact, and say so when it fell outside 30-70%.
@@ -224,6 +224,7 @@ export const reportPrompt = (run: Run): string => {
   }
 
   return `The Mistral team has ended.
+Repository: ${run.root}
 Task: ${run.task}
 Outcome: ${outcome[run.phase] ?? run.phase}
 
