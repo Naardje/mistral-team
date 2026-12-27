@@ -14,6 +14,14 @@ De tester mag zonder te vragen shell-commando's uitvoeren met de rechten van je 
 
 Nodig: de Mistral-CLI (`uv tool install mistral-vibe`; in een cloudsessie installeert de mod die zelf) en een sleutel van je Mistral-abonnement (Vibe-webapp, Code, Vibe CLI), via `vibe --setup` of `MISTRAL_API_KEY`.
 
+## Als er iets misgaat
+
+- **Storing of limiet:** een agent krijgt tot vier pogingen en gaat verder waar hij stopte. Na een storing wacht hij eerst 15, 60 en 180 seconden.
+- **Herstart van de sessie of de mod:** het team gaat vanzelf verder vanaf de laatste afgeronde stap, tot vijf keer per opdracht. Is de cloudcontainer vervangen, dan begint de opdracht opnieuw.
+- **Een agent blijft falen:** zonder plan, onderzoek of samenvatting gaat het team door. Lukt de review of de test niet, dan blijft de patch bewaard, maar geldt hij niet als goedgekeurd.
+- **Mistral weigert** (sleutel, abonnement of een geblokkeerde host): het team stopt meteen en het paneel zegt wat je kunt doen. In een cloudomgeving moet `api.mistral.ai` bij de toegestane hosts staan.
+- Claude hoort altijd hoe een taak van `delegate` afliep en werkt dan zelf verder, tenzij je het team zelf stopte.
+
 ## Installeren
 
 In Claude Code in een terminal:

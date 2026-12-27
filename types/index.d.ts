@@ -24,6 +24,13 @@ export type Run = {
   worktree: string
   root: string
   folder: string
+  /** The session that started it: a fork of the conversation leaves it alone. */
+  session: string
+  isForClaude: boolean
+  /** Whether Claude has been told how it ended. */
+  isReported: boolean
+  /** How often a restart of the session or the mod picked it up again. */
+  resumes: number
 }
 
 declare module 'claude-code' {
