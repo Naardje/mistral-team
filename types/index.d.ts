@@ -33,8 +33,22 @@ export type Run = {
   resumes: number
 }
 
+export type Side = {
+  /** Percent left of its tightest limit; null when it gives no figure. */
+  left: number | null
+  /** Whether it turned the request down, so it cannot do any work. */
+  isRefused: boolean
+}
+
+export type Balance = {
+  claude: Side
+  mistral: Side
+  /** Mistral's share of the work, in percent. */
+  share: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'mistral-team': { run: Shaped<Run | null> }
+    'mistral-team': { run: Shaped<Run | null>; balance: Balance | null }
   }
 }

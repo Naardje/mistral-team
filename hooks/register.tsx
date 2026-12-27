@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Member, RoleId, Run } from '../types'
+import type { Balance, Member, RoleId, Run, Side } from '../types'
 import {
   CONTINUE_PROMPT,
   MAX_RESUMES,
@@ -31,11 +31,15 @@ import {
   summaryPrompt,
   vibeArgs,
 } from './team'
+import { balanceLine, balanceNote, leftOf, readBudget, shareOf } from './usage'
+import type { Window } from './usage'
 
 const PANE = 'mistral-team'
 const TITLE = 'Mistral team'
 const TOOL = 'mcp__mistral-team__delegate'
 const run = atom({ plugin: 'mistral-team', key: 'run' } as const, null, { shape: 'run-2' })
+const balance = atom({ plugin: 'mistral-team', key: 'balance' } as const, null)
+const BUDGET_URL = 'https://api.mistral.ai/v1/billing/budget'
 
 const PHASES: Record<Run['phase'], string> = {
   running: 'Bezig',
@@ -125,6 +129,54 @@ const keyEnv = async ($: Engine): Promise<Record<string, string>> => {
     (await $.fs.exists(`${home}/.env`)) || (await $.fs.exists(`${home}/auth_mechanism.json`))
 
   return isCloud && !hasKey && !hasLogin ? { MISTRAL_API_KEY: 'set-by-the-network-proxy' } : {}
+}
+
+// The engine knows Claude's limits from its last answer, so a new session has
+// none yet: the last reading of an earlier one stands in.
+const readClaude = async ($: Engine, now: number): Promise<Side> => {
+  const { rateLimits } = await $.session.usage()
+  let windows: Window[] = rateLimits.map(({ percentUsed, resetsAt }) => ({
+    percentUsed,
+    ...(resetsAt === undefined ? {} : { resetsAt }),
+  }))
+  if (windows.length > 0) await $.store.set('claude-limits', windows)
+  else windows = ((await $.store.get('claude-limits')) as Window[] | undefined) ?? []
+
+  return { left: leftOf(windows, now), isRefused: false }
+}
+
+// The key goes to Mistral alone. In a cloud session the proxy puts it on.
+const readKey = async ($: Engine): Promise<string | null> => {
+  const own = (await $.env.get('MISTRAL_API_KEY')) || (await keyEnv($))['MISTRAL_API_KEY']
+  if (own) return own
+  const file = `${(await $.env.get('VIBE_HOME')) ?? `${await $.env.get('HOME')}/.vibe`}/.env`
+  if (!(await $.fs.exists(file))) return null
+
+  return (await $.fs.read(file)).match(/^\s*MISTRAL_API_KEY\s*=\s*['"]?([^'"\s]+)/m)?.[1] ?? null
+}
+
+const readMistral = async ($: Engine, now: number): Promise<Side> => {
+  const key = await readKey($)
+  if (key === null) return { left: null, isRefused: false }
+  const { status, ok, text } = await $.http.fetch(BUDGET_URL, {
+    headers: { Authorization: `Bearer ${key}` },
+    timeoutMs: 3000,
+  })
+
+  return { left: ok ? leftOf(readBudget(text), now) : null, isRefused: status === 401 }
+}
+
+const measure = async ($: Engine): Promise<Balance> => {
+  const now = await $.clock.now()
+  const unknown = (): Side => ({ left: null, isRefused: false })
+  const [claude, mistral] = await Promise.all([
+    readClaude($, now).catch(unknown),
+    readMistral($, now).catch(unknown),
+  ])
+  const measured = { claude, mistral, share: shareOf(claude, mistral) }
+  await update($, balance, () => measured)
+
+  return measured
 }
 
 const stop = async ($: Engine, phase: Run['phase'], summary: string) => {
@@ -592,6 +644,13 @@ export const register: Register = on => {
     return { result: text, content: [{ type: 'text', text }] }
   })
 
+  // Every message is split by what each side has left at that moment.
+  on('prompt.submit', async ($, e, next) => {
+    const note = await measure($).then(balanceNote, () => null)
+
+    return next(note === null ? e : { ...e, context: [...(e.context ?? []), note] })
+  })
+
   on('prompt.compose', async ($, e, next) => {
     const { sections } = await next(e)
     // Only a model that has the tool is told to use it.
@@ -605,11 +664,14 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const job = await read($, run)
+    const measured = await read($, balance)
+    const usage = measured !== null && <Text dimColor>{balanceLine(measured)}</Text>
 
     if (job === null) {
       return (
         <Box flexDirection="column" gap={1}>
           <Text>Typ /mistral en je opdracht.</Text>
+          {usage}
           <Text dimColor>{ORDER.map(id => ROLES[id].label).join(' · ')}</Text>
         </Box>
       )
@@ -620,6 +682,7 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" gap={1}>
         <Text bold>{oneLine(job.task, 200)}</Text>
+        {usage}
         <Text dimColor>
           {PHASES[job.phase]}
           {job.round > 0 ? ` · ronde ${job.round} van ${MAX_ROUNDS}` : ''}

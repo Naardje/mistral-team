@@ -8,7 +8,12 @@
 4. De reviewer en de tester beoordelen die tegelijk. Keurt één van beide af, dan gaat het terug naar de implementer, tot drie rondes.
 5. De assistant vat samen. Met "Overnemen in project" zet je de patch in je werkmap.
 
-Claude verdeelt programmeerwerk zelf: elke taak wordt gesplitst in twee ongeveer gelijke delen, één voor Claude en één voor het team (met de tool `delegate`), die tegelijk lopen. Het streven is 50/50, met een marge tot 70/30 naar beide kanten. Dit is een instructie aan Claude en geen harde meting. Claude controleert de patch van het team, neemt hem over en meldt de verdeling.
+Claude verdeelt programmeerwerk zelf, op basis van het verbruik dat elke kant nog over heeft. Bij ieder bericht leest de mod beide standen opnieuw:
+
+- **Claude:** de limieten van je abonnement (5 uur en week), zoals de sessie ze kent.
+- **Mistral:** het maand- en weekverbruik van je Vibe-abonnement, uit `api.mistral.ai/v1/billing/budget`.
+
+Per kant telt de krapste limiet. Heeft Claude nog 20% en Mistral 80%, dan krijgt Mistral ongeveer 80% van het werk. Geeft een kant geen cijfer, dan telt die als 50%. Weigert Mistral de sleutel, dan doet Claude alles. Het paneel toont de standen en de verdeling. De verdeling is een instructie aan Claude en geen harde meting. Claude controleert de patch van het team, neemt hem over en meldt de verdeling.
 
 De tester mag zonder te vragen shell-commando's uitvoeren met de rechten van je gebruiker. De worktree is geen sandbox.
 

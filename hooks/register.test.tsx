@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import type { Run } from '../types'
 import { isApproved, parseQuestions, readEnding, readEvent, reportPrompt } from './team'
+import { leftOf, readBudget, shareOf } from './usage'
 
 const PANE = {
   plugin: 'mistral-team',
@@ -53,7 +54,7 @@ test('a line that is not JSON is skipped', async () => {
 test('the pane shows a run, and its button applies the patch', async ($, on) => {
   let stored: unknown = { shape: 'run-2', value: RUN }
   const ran: string[] = []
-  on('state.get', () => ({ value: { value: stored, version: 1 } }) as any)
+  on('state.get', (_, e: any) => ({ value: { value: e.key === 'run' ? stored : null, version: 1 } }) as any)
   on('state.set', (_, e: any) => {
     stored = e.value
     return { value: { isSet: true, version: 2 } } as any
@@ -277,4 +278,61 @@ test('a new container starts the task over', async ($, on) => {
   expect(runOf(w).id).not.toBe('r1')
   expect(runOf(w).phase).toBe('ready')
   expect(runOf(w).resumes).toBe(1)
+})
+
+const side = (left: number | null, isRefused = false) => ({ left, isRefused })
+
+test('who has the most left gets the most work', async () => {
+  expect(shareOf(side(20), side(80))).toBe(80)
+  expect(shareOf(side(80), side(20))).toBe(20)
+  expect(shareOf(side(0), side(60))).toBe(100)
+  expect(shareOf(side(0), side(0))).toBe(50)
+  expect(shareOf(side(null), side(5))).toBe(10)
+  expect(shareOf(side(5), side(null, true))).toBe(0)
+})
+
+test('the tightest window counts, unless it has reset', async () => {
+  const now = Date.parse('2026-12-27T12:00:00Z')
+  const past = '2026-12-27T11:00:00Z'
+  const later = '2026-12-28T00:00:00Z'
+  expect(leftOf([{ percentUsed: 90, resetsAt: later }, { percentUsed: 30 }], now)).toBe(10)
+  expect(leftOf([{ percentUsed: 90, resetsAt: past }, { percentUsed: 30 }], now)).toBe(70)
+  expect(leftOf([{ percentUsed: 130 }], now)).toBe(0)
+  expect(leftOf([], now)).toBe(null)
+})
+
+test("Mistral's budget is read, with its week", async () => {
+  const budget = { included: true, usage_percentage: 12.5, reset_at: null, windows: [{ name: 'week', usage_percentage: 40, resets_at: null }] }
+  expect(readBudget(JSON.stringify({ vibe_budget: budget })).map(w => w.percentUsed)).toEqual([12.5, 40])
+  expect(readBudget(JSON.stringify({ vibe_budget: { ...budget, included: false } }))).toEqual([])
+  expect(readBudget('<html>')).toEqual([])
+})
+
+test('every message is measured anew, and never held up by a failure', async ($, on) => {
+  mock.clock(on)
+  mock.store(on)
+  let used = 80
+  let answer: any = { value: { status: 200, ok: true, headers: {}, text: '{"vibe_budget":{"included":true,"usage_percentage":20}}' } }
+  const contexts: string[] = []
+  on('env.get', (_: any, e: any) => ({ value: e.name === 'MISTRAL_API_KEY' ? 'k' : undefined }) as any)
+  on('state.get', () => ({ value: { value: null, version: 1 } }) as any)
+  on('state.set', () => ({ value: { isSet: true, version: 2 } }) as any)
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [{ kind: 'five_hour', percentUsed: used }] } }) as any)
+  on('http.fetch', () => answer)
+  on('prompt.submit', (_: any, e: any) => {
+    contexts.push((e.context ?? []).join())
+    return { text: e.text } as any
+  })
+  const say = async () => {
+    await $.prompt.submit({ text: 'hoi' } as any)
+    return contexts.at(-1)
+  }
+
+  expect(await say()).toMatch(/Claude 20%, Mistral 80%[^]*about 80% for the Mistral team/)
+  used = 20
+  expect(await say()).toMatch(/about 50% for the Mistral team/)
+  answer = { value: { status: 401, ok: false, headers: {}, text: '' } }
+  expect(await say()).toMatch(/do not delegate/)
+  answer = { deny: 'offline' }
+  expect(await say()).toMatch(/Mistral unknown/)
 })
